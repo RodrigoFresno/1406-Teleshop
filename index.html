@@ -511,9 +511,9 @@ function campo(ctx, key, x, y, w, h, o){
     var lx = o.align === "left" ? x : o.align === "right" ? x + w - lw : x + (w - lw)/2;
     var ly = baseY + i * size * lh;
     ctx.font = fontStr(o, size);
-    ctx.shadowColor = o.shadow === false ? "rgba(0,0,0,0)" : "rgba(0,0,0,.85)";
-    ctx.shadowOffsetX = o.shadow === false ? 0 : Math.max(2, size*0.055);
-    ctx.shadowOffsetY = o.shadow === false ? 0 : Math.max(2, size*0.055);
+    ctx.shadowColor = o.shadow === false ? "rgba(0,0,0,0)" : (o.shadowColor || "rgba(0,0,0,.85)");
+    ctx.shadowOffsetX = o.shadow === false ? 0 : (o.shadowOff != null ? o.shadowOff : Math.max(2, size*0.055));
+    ctx.shadowOffsetY = o.shadow === false ? 0 : (o.shadowOff != null ? o.shadowOff : Math.max(2, size*0.055));
     ctx.shadowBlur = 0;
     ctx.fillStyle = o.gold ? goldGrad(ctx, ly-size, size*1.15) : (o.color || "#fff");
     if (o.price){
@@ -935,36 +935,138 @@ function iconeTelefone(ctx, cx, cy, r){
   ctx.fillText("☎", cx, cy + r*0.06);
   ctx.restore();
 }
-/* Estrela/explosão vermelha e amarela dos selos de oferta da época */
-function explosao(ctx, cx, cy, r, rot){
-  ctx.save();
-  ctx.translate(cx, cy); ctx.rotate(rot || 0);
-  ctx.fillStyle = "rgba(0,0,0,.45)";
+/* ---- Avisos de propaganda: gráfico de gerador de caracteres de TV
+   anos 90, não adesivo moderno. Cor chapada (amarelo sobre vermelho,
+   branco sobre azul, vermelho sobre amarelo), condensada pesada
+   itálica, filete fino, sombra dura preta deslocada sem blur e um
+   fiapo de vazamento de cor de vídeo composto nas bordas. Nada de
+   gradiente, brilho glossy, canto arredondado ou contorno branco
+   grosso de sticker. ---- */
+var AV_VERM = "#c80000", AV_AMAR = "#ffcc00", AV_BRANCO = "#ffffff",
+    AV_AZUL = "#001e9e", AV_VERDE = "#006b2f";
+function pathEstrela(ctx, cx, cy, r, rot){
   ctx.beginPath();
   for (var i=0;i<32;i++){
-    var a = i*Math.PI/16, rr = (i%2 ? r*0.78 : r);
-    var px = Math.cos(a)*rr, py = Math.sin(a)*rr;
-    if (i===0) ctx.moveTo(px+4, py+5); else ctx.lineTo(px+4, py+5);
+    var a = (rot||0) + i*Math.PI/16, rr = i%2 ? r*0.80 : r;
+    var px = cx + Math.cos(a)*rr, py = cy + Math.sin(a)*rr;
+    if (i===0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
   }
-  ctx.closePath(); ctx.fill();
-  var g = ctx.createRadialGradient(0, 0, r*0.15, 0, 0, r);
-  g.addColorStop(0, "#ffe98a"); g.addColorStop(0.45, "#ffd94d");
-  g.addColorStop(0.75, "#f07d1a"); g.addColorStop(1, "#d81f26");
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  for (var j=0;j<32;j++){
-    var a2 = j*Math.PI/16, rr2 = (j%2 ? r*0.78 : r);
-    var qx = Math.cos(a2)*rr2, qy = Math.sin(a2)*rr2;
-    if (j===0) ctx.moveTo(qx, qy); else ctx.lineTo(qx, qy);
-  }
-  ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = "#8f0d14"; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.closePath();
+}
+/* Estrela de varejo clássica: 16 pontas regulares, chapada, filete
+   fino da cor do texto. O fiapo vermelho deslocado 1,5px à direita
+   é o vazamento de croma do vídeo composto da época. */
+function estrelaAviso(ctx, cx, cy, r, rot, fundo, filete){
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,.55)";
+  pathEstrela(ctx, cx+3, cy+4, r, rot); ctx.fill();
+  ctx.fillStyle = "rgba(200,0,0,.35)";
+  pathEstrela(ctx, cx+1.5, cy, r, rot); ctx.fill();
+  ctx.fillStyle = fundo;
+  pathEstrela(ctx, cx, cy, r, rot); ctx.fill();
+  ctx.strokeStyle = filete; ctx.lineWidth = 2; ctx.stroke();
   ctx.restore();
+}
+/* Caixa retangular de CG: cantos retos, cor chapada, filete interno
+   fino e sombra dura deslocada. */
+function caixaAviso(ctx, cx, cy, w, h, rot, fundo, filete){
+  ctx.save();
+  ctx.translate(cx, cy); ctx.rotate(rot||0);
+  ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(-w/2+3, -h/2+4, w, h);
+  ctx.fillStyle = "rgba(200,0,0,.30)"; ctx.fillRect(-w/2+1.5, -h/2, w, h);
+  ctx.fillStyle = fundo; ctx.fillRect(-w/2, -h/2, w, h);
+  ctx.strokeStyle = filete; ctx.lineWidth = 1.6;
+  ctx.strokeRect(-w/2+4, -h/2+4, w-8, h-8);
+  ctx.restore();
+}
+/* Carimbo: só o contorno quadrado com filete interno, sem fundo —
+   a tela azul aparece dentro, como carimbo de CG sobre a imagem. */
+function carimboAviso(ctx, cx, cy, w, h, rot, cor){
+  ctx.save();
+  ctx.translate(cx, cy); ctx.rotate(rot||0);
+  ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.lineWidth = 3;
+  ctx.strokeRect(-w/2+3, -h/2+4, w, h);
+  ctx.strokeStyle = cor;
+  ctx.strokeRect(-w/2, -h/2, w, h);
+  ctx.lineWidth = 1.3;
+  ctx.strokeRect(-w/2+5, -h/2+5, w-10, h-10);
+  ctx.restore();
+}
+/* Texto curvo do selo redondo: 1ª linha no arco de cima, 2ª no de
+   baixo (virada pra ler), como selo de garantia impresso da época. */
+function textoCurvo(ctx, texto, cx, cy, raio, embaixo, cor){
+  if (!texto) return;
+  var size = 19;
+  function largura(s){
+    ctx.font = "italic 800 " + s + "px " + GOLD;
+    var t = 0;
+    for (var i=0;i<texto.length;i++) t += ctx.measureText(texto[i]).width + 1.5;
+    return t;
+  }
+  while (size > 11 && largura(size) > raio*2.7) size -= 1;
+  ctx.save();
+  ctx.font = "italic 800 " + size + "px " + GOLD;
+  ctx.fillStyle = cor; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.shadowColor = "rgba(0,0,0,.40)";
+  ctx.shadowOffsetX = 1.5; ctx.shadowOffsetY = 1.5; ctx.shadowBlur = 0;
+  var total = largura(size) / raio;
+  var ang = embaixo ? Math.PI/2 + total/2 : -Math.PI/2 - total/2;
+  for (var i=0;i<texto.length;i++){
+    var cw = (ctx.measureText(texto[i]).width + 1.5) / raio;
+    var meio = embaixo ? ang - cw/2 : ang + cw/2;
+    ctx.save();
+    ctx.translate(cx + Math.cos(meio)*raio, cy + Math.sin(meio)*raio);
+    ctx.rotate(meio + (embaixo ? -Math.PI/2 : Math.PI/2));
+    ctx.fillText(texto[i], 0, 0);
+    ctx.restore();
+    ang += embaixo ? -cw : cw;
+  }
+  ctx.restore();
+}
+/* Selo redondo sóbrio: círculo chapado, anel fino duplo, texto curvo
+   e estrelinha no miolo. Editável ao toque igual aos outros campos. */
+function seloAviso(ctx, a){
+  var cx = a.x, cy = a.y, r = a.r;
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,.55)";
+  ctx.beginPath(); ctx.arc(cx+3, cy+4, r, 0, 7); ctx.fill();
+  ctx.fillStyle = "rgba(200,0,0,.30)";
+  ctx.beginPath(); ctx.arc(cx+1.5, cy, r, 0, 7); ctx.fill();
+  ctx.fillStyle = a.fundo;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill();
+  ctx.strokeStyle = a.texto; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, r-1, 0, 7); ctx.stroke();
+  ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.arc(cx, cy, r-7, 0, 7); ctx.stroke();
+  ctx.restore();
+  var linhas = String(F[a.key] == null ? "" : F[a.key]).split("\n");
+  textoCurvo(ctx, (linhas[0]||"").trim(), cx, cy, r-17, false, a.texto);
+  if (linhas.length > 1)
+    textoCurvo(ctx, linhas.slice(1).join(" ").trim(), cx, cy, r-17, true, a.texto);
+  ctx.save();
+  ctx.fillStyle = a.texto;
+  ctx.beginPath();
+  for (var i=0;i<10;i++){
+    var ang = -Math.PI/2 + i*Math.PI/5, rr = i%2 ? 4.5 : 11;
+    var px = cx + Math.cos(ang)*rr, py = cy + Math.sin(ang)*rr;
+    if (i===0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx-r+13, cy, 2.2, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx+r-13, cy, 2.2, 0, 7); ctx.fill();
+  ctx.restore();
+  hitboxes.push({ key:a.key,
+    x:TR.ox+(cx-r)*TR.sx, y:TR.oy+(cy-r)*TR.sy,
+    w:r*2*TR.sx, h:r*2*TR.sy, size:22*TR.sy,
+    o:{ family:GOLD, weight:800, editorColor:"#ffd94d" } });
 }
 /* Texto de selo: editável ao toque igual aos outros campos, pode
    vir torto (carimbo/faixa diagonal) — a área de toque é o retângulo
    em volta dele */
 function avisoTexto(ctx, key, cx, cy, w, h, rot, o){
+  o = o || {};
+  if (!o.family) o.family = GOLD; /* condensada pesada itálica da época */
+  if (o.shadowOff == null && o.shadow !== false) o.shadowOff = 2;
   ctx.save();
   ctx.translate(cx, cy); ctx.rotate(rot || 0);
   campo(ctx, key, -w/2, -h/2, w, h, o);
@@ -977,21 +1079,33 @@ function avisoTexto(ctx, key, cx, cy, w, h, rot, o){
    preço nem ligue. Entram na prévia, no PNG HD e no vídeo story,
    porque são desenhados junto da tela. */
 var AVISOS = [
-  { id:"brinde",     key:"avBrinde",    forma:"explosao", x:696, y:204, r:68, rot:0.18 },
-  { id:"leve2",      key:"avLeve",      forma:"explosao", x:106, y:258, r:68, rot:-0.14 },
-  { id:"dobrou",     key:"avDobrou",    forma:"explosao", x:688, y:322, r:72, rot:0.10 },
-  { id:"desconto",   key:"avDesconto",  forma:"explosao", x:624, y:92,  r:54, rot:-0.20 },
-  { id:"hoje",       key:"avHoje",      forma:"carimbo",  x:196, y:50,  w:190, h:48, rot:-0.07, cor:"#ff4040" },
-  { id:"garantia52", key:"avGarantia",  forma:"carimbo",  x:372, y:552, w:220, h:56, rot:0.05,  cor:"#2ee66b" },
-  { id:"testado",    key:"avTestado",   forma:"carimbo",  x:352, y:462, w:230, h:58, rot:-0.06, cor:"#ffd94d" },
-  { id:"novo",       key:"avNovo",      forma:"diagonal", canto:"tl" },
-  { id:"exclusivo",  key:"avExclusivo", forma:"diagonal", canto:"tr" },
-  { id:"frete",      key:"avFrete",     forma:"selo",     x:84,  y:138, r:52 },
-  { id:"semjuros",   key:"avSemJuros",  forma:"selo",     x:560, y:545, r:52 },
-  { id:"ligacao",    key:"avLigacao",   forma:"caixa",    x:688, y:452, w:190, h:56, cor:"#0a7a2e" },
-  { id:"ultimas",    key:"avUltimas",   forma:"pisca",    x:140, y:545, w:200, h:72 },
-  { id:"relampago",  key:"avRelampago", forma:"pisca",    x:140, y:462, w:200, h:72 },
-  { id:"ligueagora", key:"avLigue",     forma:"pisca",    x:706, y:540, w:180, h:72 }
+  { id:"brinde",     key:"avBrinde",    forma:"estrela",  x:696, y:204, r:66, rot:-0.09,
+    fundo:AV_AMAR, texto:AV_VERM },
+  { id:"leve2",      key:"avLeve",      forma:"estrela",  x:106, y:258, r:66, rot:0.08,
+    fundo:AV_VERM, texto:AV_AMAR },
+  { id:"dobrou",     key:"avDobrou",    forma:"caixa",    x:682, y:322, w:216, h:78, rot:-0.03,
+    fundo:AV_BRANCO, texto:AV_VERM, filete:AV_VERM },
+  { id:"desconto",   key:"avDesconto",  forma:"estrela",  x:624, y:94,  r:62, rot:0.10,
+    fundo:AV_AMAR, texto:AV_VERM },
+  { id:"hoje",       key:"avHoje",      forma:"caixa",    x:196, y:50,  w:196, h:50, rot:-0.035,
+    fundo:AV_VERM, texto:AV_AMAR, filete:AV_BRANCO },
+  { id:"garantia52", key:"avGarantia",  forma:"carimbo",  x:372, y:548, w:224, h:70, rot:0.03,
+    texto:AV_AMAR },
+  { id:"testado",    key:"avTestado",   forma:"caixa",    x:352, y:462, w:232, h:72, rot:-0.025,
+    fundo:AV_BRANCO, texto:AV_AZUL, filete:AV_AZUL },
+  { id:"novo",       key:"avNovo",      forma:"diagonal", canto:"tl",
+    fundo:AV_VERM, texto:AV_BRANCO, filete:AV_AMAR },
+  { id:"exclusivo",  key:"avExclusivo", forma:"diagonal", canto:"tr",
+    fundo:AV_AMAR, texto:AV_VERM, filete:AV_VERM },
+  { id:"frete",      key:"avFrete",     forma:"selo",     x:84,  y:138, r:54,
+    fundo:AV_BRANCO, texto:AV_VERM },
+  { id:"semjuros",   key:"avSemJuros",  forma:"selo",     x:560, y:545, r:54,
+    fundo:AV_VERM, texto:AV_AMAR },
+  { id:"ligacao",    key:"avLigacao",   forma:"caixa",    x:688, y:452, w:192, h:68, rot:0,
+    fundo:AV_VERDE, texto:AV_BRANCO, filete:AV_BRANCO },
+  { id:"ultimas",    key:"avUltimas",   forma:"pisca",    x:140, y:545, w:202, h:72 },
+  { id:"relampago",  key:"avRelampago", forma:"pisca",    x:140, y:462, w:202, h:72 },
+  { id:"ligueagora", key:"avLigue",     forma:"pisca",    x:706, y:540, w:182, h:72 }
 ];
 function avisoPiscandoOn(){
   return !!(avisosOn.ultimas || avisosOn.relampago || avisosOn.ligueagora);
@@ -1001,59 +1115,48 @@ function desenharAvisos(ctx){
   for (var i=0;i<AVISOS.length;i++){
     var a = AVISOS[i];
     if (!avisosOn[a.id]) continue;
-    if (a.forma === "explosao"){
-      explosao(ctx, a.x, a.y, a.r, a.rot);
-      avisoTexto(ctx, a.key, a.x, a.y, a.r*1.5, a.r*1.15, a.rot,
-        { size:30, weight:800, color:"#8f0d14", lineHeight:1.08, editorColor:"#ffd94d" });
+    if (a.forma === "estrela"){
+      estrelaAviso(ctx, a.x, a.y, a.r, a.rot, a.fundo, a.texto);
+      avisoTexto(ctx, a.key, a.x, a.y, a.r*1.42, a.r*1.08, a.rot,
+        { size:34, weight:800, color:a.texto, lineHeight:1.04,
+          shadowColor:"rgba(0,0,0,.40)", editorColor:"#ffd94d" });
     } else if (a.forma === "selo"){
-      seloRedondo(ctx, a.x, a.y, a.r);
-      avisoTexto(ctx, a.key, a.x, a.y, a.r*1.35, a.r*1.1, 0,
-        { size:26, weight:800, lineHeight:1.1 });
+      seloAviso(ctx, a);
     } else if (a.forma === "carimbo"){
-      ctx.save();
-      ctx.translate(a.x, a.y); ctx.rotate(a.rot);
-      ctx.strokeStyle = a.cor; ctx.lineWidth = 4;
-      roundRect(ctx, -a.w/2, -a.h/2, a.w, a.h, 8); ctx.stroke();
-      ctx.lineWidth = 1.6;
-      roundRect(ctx, -a.w/2+6, -a.h/2+6, a.w-12, a.h-12, 6); ctx.stroke();
-      ctx.restore();
-      avisoTexto(ctx, a.key, a.x, a.y, a.w-14, a.h-10, a.rot,
-        { size:30, weight:800, color:a.cor, shadow:false, lineHeight:1.05, editorColor:a.cor });
+      carimboAviso(ctx, a.x, a.y, a.w, a.h, a.rot, a.texto);
+      avisoTexto(ctx, a.key, a.x, a.y, a.w-18, a.h-12, a.rot,
+        { size:32, weight:800, color:a.texto, lineHeight:1.04,
+          editorColor:a.texto });
     } else if (a.forma === "caixa"){
-      ctx.save();
-      ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(a.x-a.w/2+4, a.y-a.h/2+5, a.w, a.h);
-      ctx.fillStyle = a.cor; ctx.fillRect(a.x-a.w/2, a.y-a.h/2, a.w, a.h);
-      ctx.strokeStyle = "#ffd94d"; ctx.lineWidth = 2.5;
-      ctx.strokeRect(a.x-a.w/2, a.y-a.h/2, a.w, a.h);
-      ctx.restore();
-      avisoTexto(ctx, a.key, a.x, a.y, a.w-12, a.h-8, 0,
-        { size:27, weight:800, lineHeight:1.05 });
+      caixaAviso(ctx, a.x, a.y, a.w, a.h, a.rot, a.fundo, a.filete);
+      avisoTexto(ctx, a.key, a.x, a.y, a.w-20, a.h-14, a.rot,
+        { size:34, weight:800, color:a.texto, lineHeight:1.04,
+          shadowColor:"rgba(0,0,0,.40)",
+          editorColor:(a.texto === AV_AZUL || a.texto === AV_VERM)
+            ? "#ffd94d" : a.texto });
     } else if (a.forma === "pisca"){
-      ctx.save();
-      ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(a.x-a.w/2+4, a.y-a.h/2+5, a.w, a.h);
-      ctx.fillStyle = pisca ? "#d81f26" : "#ffd94d";
-      ctx.fillRect(a.x-a.w/2, a.y-a.h/2, a.w, a.h);
-      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3;
-      ctx.strokeRect(a.x-a.w/2, a.y-a.h/2, a.w, a.h);
-      ctx.restore();
-      avisoTexto(ctx, a.key, a.x, a.y, a.w-12, a.h-10, 0,
-        { size:29, weight:800, lineHeight:1.08,
-          color: pisca ? "#ffffff" : "#8f0d14", editorColor:"#ffd94d" });
+      /* Pisca invertendo as cores chapadas, como CG da época */
+      var fundo = pisca ? AV_VERM : AV_AMAR;
+      var texto = pisca ? AV_BRANCO : AV_VERM;
+      caixaAviso(ctx, a.x, a.y, a.w, a.h, 0, fundo, texto);
+      avisoTexto(ctx, a.key, a.x, a.y, a.w-20, a.h-14, 0,
+        { size:34, weight:800, color:texto, lineHeight:1.04,
+          shadowColor:"rgba(0,0,0,.40)", editorColor:"#ffd94d" });
     } else if (a.forma === "diagonal"){
       var tl = a.canto === "tl";
       var cx = tl ? 92 : 708, cy = 92, rot = tl ? -Math.PI/4 : Math.PI/4;
       ctx.save();
       ctx.beginPath(); ctx.rect(0, 0, 800, 600); ctx.clip();
       ctx.translate(cx, cy); ctx.rotate(rot);
-      ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(-180, -24, 360, 56);
-      var gd = ctx.createLinearGradient(0, -28, 0, 28);
-      gd.addColorStop(0, "#e8232e"); gd.addColorStop(0.5, "#a30f18"); gd.addColorStop(1, "#e8232e");
-      ctx.fillStyle = gd; ctx.fillRect(-180, -28, 360, 56);
-      ctx.fillStyle = "#ffd94d";
-      ctx.fillRect(-180, -28, 360, 3.5); ctx.fillRect(-180, 24.5, 360, 3.5);
+      ctx.fillStyle = "rgba(0,0,0,.55)"; ctx.fillRect(-180, -22, 360, 52);
+      ctx.fillStyle = "rgba(200,0,0,.30)"; ctx.fillRect(-178.5, -26, 360, 52);
+      ctx.fillStyle = a.fundo; ctx.fillRect(-180, -26, 360, 52);
+      ctx.fillStyle = a.filete;
+      ctx.fillRect(-180, -26, 360, 2); ctx.fillRect(-180, 24, 360, 2);
       ctx.restore();
-      avisoTexto(ctx, a.key, cx, cy, 250, 48, rot,
-        { size:32, weight:800, editorColor:"#ffd94d" });
+      avisoTexto(ctx, a.key, cx, cy, 240, 44, rot,
+        { size:34, weight:800, color:a.texto, lineHeight:1.04,
+          shadowColor:"rgba(0,0,0,.40)", editorColor:"#ffd94d" });
     }
   }
 }
