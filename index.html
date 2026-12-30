@@ -81,7 +81,7 @@ window.__carregarAudios=function(){
 
 <div class="panel">
   <div class="row">
-    <button id="skinBtn" type="button">Trocar skin · 1/9</button>
+    <button id="skinBtn" type="button">Trocar skin · 1/15</button>
     <button id="sortBtn" type="button">Sortear produto</button>
   </div>
   <div class="row">
@@ -153,7 +153,11 @@ var F = {
   escreva: "ou escreva para nós:",
   site: "www.imagem.com.br",
   grupo: "Grupo\nImagem",
-  footerRight: "GRUPO IMAGEM\nTELESHOP"
+  footerRight: "GRUPO IMAGEM\nTELESHOP",
+  priceOld: "de R$ 119,95",
+  porLabel: "por apenas",
+  selo: "GARANTIA\nDE 30 DIAS",
+  brindeNome: "+ UM BRINDE\nGRÁTIS"
 };
 var edited = {};           // campos que o Rodrigo já mexeu (não sobrescrever ao trocar de skin)
 var skinId = "stick";
@@ -200,6 +204,50 @@ var SKINS = [
           guarantee:"Garantia de 30 dias para a devolução do seu dinheiro", phone:"LIGUE JÁ! (011) 1406" } },
   { id:"escreva", nome:"Escreva", tipo:"E", bg:"#0a0a7d",
     def:{ product:"POWER TEK", priceLabel:"apenas", price:"R$ 99,95",
+          escreva:"ou escreva para nós:", site:"www.imagem.com.br",
+          launch:"Lançamento do Grupo Imagem - Serviço da Teleshop",
+          guarantee:"Garantia de 30 dias para a devolução do seu dinheiro", phone:"LIGUE JÁ! (011) 1406" } },
+  /* Mais 6 jeitos reais das telas finais da época (Grupo Imagem/
+     Teleshop e Polishop, Manchete anos 90), pesquisados dos
+     produtos clássicos — cada um muda onde ficam cartões, preço,
+     ligue e garantia, que era o que variava de tela pra tela: */
+  /* F: cartões embaixo de tudo, depois do ligue (jeito Vivarina:
+     produto e preço em cima, bandeiras fechando a tela embaixo) */
+  { id:"cartoes-embaixo", nome:"Vivarina", tipo:"F", bg:"#0000a8",
+    def:{ product:"MEIAS VIVARINA", priceLabel:"apenas", price:"R$ 39,95",
+          accept:"ACEITAMOS  TODOS  OS  CARTÕES",
+          launch:"Lançamento do Grupo Imagem - Serviço da Teleshop",
+          guarantee:"GARANTIA DE 30 DIAS PARA DEVOLUÇÃO DO SEU DINHEIRO", phone:"LIGUE JÁ! (011) 1406" } },
+  /* G: selo redondo de garantia no canto + preço gigante à
+     esquerda (jeito Sonic 2000 / Contour Pillow) */
+  { id:"selo", nome:"Sonic 2000", tipo:"G", bg:"#14147d",
+    def:{ product:"SONIC 2000", priceLabel:"por apenas", price:"R$ 59,95",
+          selo:"GARANTIA\nDE 30 DIAS",
+          launch:"Lançamento do Grupo Imagem - Serviço da Teleshop",
+          guarantee:"SATISFAÇÃO GARANTIDA OU SEU DINHEIRO DE VOLTA", phone:"LIGUE JÁ! (011) 1406" } },
+  /* H: preço riscado "de / por" (jeito Contour Pillow e das
+     ofertas com desconto anunciado na tela final) */
+  { id:"depor", nome:"Contour Pillow", tipo:"H", bg:"#0d0d8f",
+    def:{ product:"CONTOUR PILLOW", priceOld:"de R$ 119,95", porLabel:"por apenas", price:"R$ 79,95",
+          guarantee:"GARANTIA DE 30 DIAS PARA DEVOLUÇÃO DO SEU DINHEIRO", phone:"LIGUE JÁ! (011) 1406" } },
+  /* I: "LIGUE JÁ" dentro de faixa amarela de ponta a ponta, texto
+     azul (jeito Rotoflex / Super Slicer da Manchete) */
+  { id:"faixa-ligue", nome:"Rotoflex", tipo:"I", bg:"#10108a",
+    def:{ product:"ROTOFLEX", priceLabel:"apenas", price:"R$ 99,95",
+          accept:"ACEITAMOS  TODOS  OS  CARTÕES",
+          guarantee:"Garantia de 30 dias para a devolução do seu dinheiro", phone:"LIGUE JÁ! (011) 1406" } },
+  /* J: produto + brinde lado a lado em dois quadros com "+"
+     no meio (jeito Ginsu World Class: kit + brinde) */
+  { id:"ladoalado", nome:"Ginsu", tipo:"J", bg:"#06066e",
+    def:{ product:"GINSU WORLD CLASS", kit:"Kit completo\nde facas",
+          brindeNome:"+ UM BRINDE\nGRÁTIS", brinde:"Ligue agora e ganhe!",
+          priceLabel:"apenas", price:"R$ 59,95",
+          guarantee:"GARANTIA DE 30 DIAS PARA DEVOLUÇÃO DO SEU DINHEIRO", phone:"LIGUE JÁ! (011) 1406" } },
+  /* K: rodapé com endereço completo — "ou escreva para nós",
+     endereço, site e logo fechando a tela (jeito Fratina/Auri,
+     finais com endereço postal em destaque) */
+  { id:"endereco", nome:"Fratina", tipo:"K", bg:"#0a0a94",
+    def:{ product:"FRATINA", priceLabel:"apenas", price:"R$ 49,95",
           escreva:"ou escreva para nós:", site:"www.imagem.com.br",
           launch:"Lançamento do Grupo Imagem - Serviço da Teleshop",
           guarantee:"Garantia de 30 dias para a devolução do seu dinheiro", phone:"LIGUE JÁ! (011) 1406" } }
@@ -300,9 +348,9 @@ function campo(ctx, key, x, y, w, h, o){
     var lx = o.align === "left" ? x : o.align === "right" ? x + w - lw : x + (w - lw)/2;
     var ly = baseY + i * size * lh;
     ctx.font = fontStr(o, size);
-    ctx.shadowColor = "rgba(0,0,0,.85)";
-    ctx.shadowOffsetX = Math.max(2, size*0.055);
-    ctx.shadowOffsetY = Math.max(2, size*0.055);
+    ctx.shadowColor = o.shadow === false ? "rgba(0,0,0,0)" : "rgba(0,0,0,.85)";
+    ctx.shadowOffsetX = o.shadow === false ? 0 : Math.max(2, size*0.055);
+    ctx.shadowOffsetY = o.shadow === false ? 0 : Math.max(2, size*0.055);
     ctx.shadowBlur = 0;
     ctx.fillStyle = o.gold ? goldGrad(ctx, ly-size, size*1.15) : (o.color || "#fff");
     if (o.price){
@@ -644,6 +692,58 @@ function desenharLogo(ctx, x, cy, w, fallback){
   ctx.restore();
 }
 
+/* Selo redondo de garantia: estrela dourada dentada com miolo
+   vermelho, como os selos das telas finais da época */
+function seloRedondo(ctx, cx, cy, r){
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,.4)";
+  ctx.beginPath(); ctx.arc(cx+3, cy+4, r, 0, 7); ctx.fill();
+  var g = ctx.createRadialGradient(cx-r*0.3, cy-r*0.35, r*0.15, cx, cy, r);
+  g.addColorStop(0, "#fff6b0"); g.addColorStop(0.55, "#ffd94d"); g.addColorStop(1, "#c9930a");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  for (var i = 0; i < 48; i++){
+    var a = i * Math.PI/24, rr = i % 2 ? r*0.90 : r;
+    var px = cx + Math.cos(a)*rr, py = cy + Math.sin(a)*rr;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#8a5f04"; ctx.lineWidth = 2; ctx.stroke();
+  var g2 = ctx.createRadialGradient(cx-r*0.25, cy-r*0.3, r*0.1, cx, cy, r*0.78);
+  g2.addColorStop(0, "#e8232e"); g2.addColorStop(1, "#8f0d14");
+  ctx.fillStyle = g2;
+  ctx.beginPath(); ctx.arc(cx, cy, r*0.78, 0, 7); ctx.fill();
+  ctx.strokeStyle = "rgba(255,246,176,.95)"; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.arc(cx, cy, r*0.78, 0, 7); ctx.stroke();
+  ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(cx, cy, r*0.70, 0, 7); ctx.stroke();
+  ctx.restore();
+}
+/* Quadro com moldura dourada (produto / brinde lado a lado) */
+function painel(ctx, x, y, w, h){
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,.38)"; ctx.fillRect(x+3, y+4, w, h);
+  ctx.fillStyle = "rgba(255,255,255,.07)"; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = "#ffd94d"; ctx.lineWidth = 3; ctx.strokeRect(x, y, w, h);
+  ctx.strokeStyle = "rgba(255,246,176,.6)"; ctx.lineWidth = 1.2;
+  ctx.strokeRect(x+5, y+5, w-10, h-10);
+  ctx.restore();
+}
+/* Risco vermelho sobre o preço antigo do "de / por" */
+function riscar(ctx, key, x, y, w, h, o, size){
+  var lw = measure(ctx, String(F[key] || ""), o, size);
+  var cx = x + w/2, cy = y + h/2;
+  ctx.save();
+  ctx.strokeStyle = "#ff2a2a"; ctx.lineWidth = Math.max(4, size*0.11);
+  ctx.lineCap = "round";
+  ctx.shadowColor = "rgba(0,0,0,.7)"; ctx.shadowOffsetX = 2; ctx.shadowOffsetY = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx - lw/2 - 8, cy + size*0.30);
+  ctx.lineTo(cx + lw/2 + 8, cy - size*0.34);
+  ctx.stroke();
+  ctx.restore();
+}
+
 /* ---- Layouts ---- */
 function drawSkin(ctx){
   var s = skin();
@@ -773,7 +873,7 @@ function drawSkin(ctx){
     linha(ctx, 40, 502, 760);
     campo(ctx, "address", 52, 508, 420, 68, { size:21, align:"left", weight:400, lineHeight:1.2 });
     campo(ctx, "launch", 492, 518, 262, 52, { size:19, align:"right", weight:400, lineHeight:1.2 });
-  } else { /* E: preço gigante à direita, "ou escreva para nós" */
+  } else if (s.tipo === "E") { /* preço gigante à direita, "ou escreva para nós" */
     drawFlags(ctx, FLAGS6, 18, 54);
     linha(ctx, 40, 84, 760);
     campo(ctx, "product", 48, 96, 425, 88, { family:GOLD, weight:800, size:54, gold:true, align:"left" });
@@ -792,6 +892,142 @@ function drawSkin(ctx){
       campo(ctx, "grupo", 108, 506, 132, 78, { family:SERIF, size:40, align:"left", italic:false, logo:true });
     });
     campo(ctx, "launch", 268, 520, 488, 42, { size:22, align:"right", weight:400 });
+  } else if (s.tipo === "F") { /* cartões embaixo de tudo (Vivarina) */
+    campo(ctx, "product", 60, 16, 680, 62, { family:GOLD, weight:800, size:56, gold:true });
+    linha(ctx, 62, 90, 738);
+    campo(ctx, "priceLabel", 78, 106, 180, 62, { size:42 });
+    campo(ctx, "price", 258, 96, 310, 76, { size:70, price:true, gold:true });
+    campo(ctx, "shipping", 592, 100, 160, 72, { size:20, align:"left", lineHeight:1.15 });
+    campo(ctx, "guarantee", 55, 186, 690, 28, { size:20 });
+    linha(ctx, 62, 226, 738);
+    campo(ctx, "phone", 45, 234, 710, 72, { family:GOLD, weight:800, size:64, gold:true });
+    linha(ctx, 62, 318, 738);
+    desenharLogo(ctx, 54, 372, 220, function(){
+      globo(ctx, 90, 370, 32);
+      campo(ctx, "grupo", 132, 330, 140, 84, { family:SERIF, size:44, align:"left", italic:false, logo:true });
+    });
+    vlinha(ctx, 286, 330, 414);
+    campo(ctx, "address", 302, 334, 262, 76, { size:20, align:"left", lineHeight:1.22 });
+    vlinha(ctx, 578, 330, 414);
+    campo(ctx, "footerRight", 590, 334, 162, 76, { size:21, lineHeight:1.3 });
+    campo(ctx, "accept", 90, 424, 620, 30, { size:23 });
+    drawFlags(ctx, FLAGS5, 460, 64);
+    campo(ctx, "launch", 60, 534, 680, 36, { size:21, weight:400 });
+  } else if (s.tipo === "G") { /* selo redondo + preço gigante à esquerda (Sonic 2000) */
+    drawFlags(ctx, FLAGS6, 16, 54);
+    linha(ctx, 40, 82, 760);
+    campo(ctx, "product", 48, 92, 512, 64, { family:GOLD, weight:800, size:56, gold:true, align:"left" });
+    seloRedondo(ctx, 680, 158, 74);
+    campo(ctx, "selo", 612, 118, 136, 80, { size:24, weight:800, lineHeight:1.15 });
+    campo(ctx, "priceLabel", 52, 166, 300, 38, { size:32, align:"left" });
+    campo(ctx, "price", 48, 204, 480, 94, { size:88, price:true, gold:true, align:"left" });
+    campo(ctx, "shipping", 562, 246, 180, 70, { size:20, align:"left", lineHeight:1.15 });
+    campo(ctx, "guarantee", 55, 314, 690, 28, { size:20 });
+    linha(ctx, 40, 354, 760);
+    campo(ctx, "phone", 60, 362, 680, 72, { family:GOLD, weight:800, size:62, gold:true });
+    linha(ctx, 40, 446, 760);
+    campo(ctx, "address", 52, 454, 430, 58, { size:22, align:"left", weight:400, lineHeight:1.2 });
+    campo(ctx, "launch", 52, 520, 430, 40, { size:20, align:"left", weight:400 });
+    desenharLogo(ctx, 540, 514, 212, function(){
+      globo(ctx, 572, 514, 29);
+      campo(ctx, "grupo", 610, 476, 140, 78, { family:SERIF, size:42, align:"left", italic:false, logo:true });
+    });
+  } else if (s.tipo === "H") { /* preço riscado de/por (Contour Pillow) */
+    campo(ctx, "product", 60, 20, 680, 64, { family:GOLD, weight:800, size:56, gold:true });
+    linha(ctx, 62, 96, 738);
+    var oOld = { size:44, price:true, color:"#d8dcff" };
+    var tamOld = campo(ctx, "priceOld", 190, 106, 420, 54, oOld);
+    riscar(ctx, "priceOld", 190, 106, 420, 54, oOld, tamOld);
+    campo(ctx, "shipping", 598, 168, 156, 66, { size:19, align:"left", lineHeight:1.15 });
+    campo(ctx, "porLabel", 66, 172, 216, 56, { size:40 });
+    campo(ctx, "price", 286, 160, 302, 78, { size:72, price:true, gold:true });
+    drawFlags(ctx, FLAGS5, 252, 64);
+    campo(ctx, "guarantee", 55, 328, 690, 28, { size:20 });
+    linha(ctx, 62, 366, 738);
+    campo(ctx, "phone", 45, 374, 710, 72, { family:GOLD, weight:800, size:64, gold:true });
+    linha(ctx, 62, 458, 738);
+    desenharLogo(ctx, 54, 528, 230, function(){
+      globo(ctx, 92, 526, 34);
+      campo(ctx, "grupo", 136, 484, 144, 88, { family:SERIF, size:45, align:"left", italic:false, logo:true });
+    });
+    vlinha(ctx, 292, 472, 584);
+    campo(ctx, "address", 308, 488, 252, 82, { size:20, align:"left", lineHeight:1.22 });
+    vlinha(ctx, 576, 472, 584);
+    campo(ctx, "footerRight", 588, 488, 165, 82, { size:21, lineHeight:1.3 });
+  } else if (s.tipo === "I") { /* LIGUE JÁ em faixa amarela (Rotoflex) */
+    drawFlags(ctx, FLAGS6, 16, 54);
+    campo(ctx, "accept", 90, 78, 620, 30, { size:23 });
+    linha(ctx, 40, 116, 760);
+    campo(ctx, "product", 60, 124, 680, 62, { family:GOLD, weight:800, size:56, gold:true });
+    campo(ctx, "priceLabel", 92, 202, 200, 60, { size:44 });
+    campo(ctx, "price", 296, 192, 320, 76, { size:70, price:true, gold:true });
+    campo(ctx, "shipping", 592, 196, 160, 70, { size:20, align:"left", lineHeight:1.15 });
+    campo(ctx, "guarantee", 55, 282, 690, 28, { size:20, weight:400, italic:false });
+    var fx = ctx.createLinearGradient(0, 326, 0, 430);
+    fx.addColorStop(0, "#ffe98a"); fx.addColorStop(0.45, "#ffd94d"); fx.addColorStop(1, "#e0a800");
+    ctx.save();
+    ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(0, 332, 800, 102);
+    ctx.fillStyle = fx; ctx.fillRect(0, 326, 800, 102);
+    ctx.fillStyle = "#c1271b"; ctx.fillRect(0, 326, 800, 5); ctx.fillRect(0, 423, 800, 5);
+    ctx.restore();
+    campo(ctx, "phone", 40, 340, 720, 76, { family:GOLD, weight:800, size:66,
+          color:"#0a0a7d", shadow:false, editorColor:"#ffd94d" });
+    desenharLogo(ctx, 42, 516, 208, function(){
+      globo(ctx, 74, 514, 30);
+      campo(ctx, "grupo", 112, 476, 136, 80, { family:SERIF, size:42, align:"left", italic:false, logo:true });
+    });
+    vlinha(ctx, 264, 448, 582);
+    campo(ctx, "address", 280, 462, 272, 80, { size:20, align:"left", lineHeight:1.22 });
+    vlinha(ctx, 566, 448, 582);
+    campo(ctx, "footerRight", 578, 462, 180, 80, { size:21, lineHeight:1.3 });
+  } else if (s.tipo === "J") { /* produto + brinde lado a lado (Ginsu) */
+    painel(ctx, 40, 22, 332, 148);
+    painel(ctx, 428, 22, 332, 148);
+    ctx.save();
+    ctx.fillStyle = "#c1271b";
+    ctx.beginPath(); ctx.arc(400, 96, 30, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#ffd94d"; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(400, 96, 30, 0, 7); ctx.stroke();
+    ctx.font = "800 44px " + GOLD; ctx.fillStyle = "#fff";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("+", 400, 99);
+    ctx.restore();
+    campo(ctx, "product", 52, 36, 308, 74, { family:GOLD, weight:800, size:46, gold:true, lineHeight:1.05 });
+    campo(ctx, "kit", 52, 114, 308, 48, { size:26, lineHeight:1.12 });
+    campo(ctx, "brindeNome", 440, 36, 308, 74, { family:GOLD, weight:800, size:42, gold:true, lineHeight:1.05 });
+    campo(ctx, "brinde", 440, 114, 308, 48, { size:25, lineHeight:1.12 });
+    campo(ctx, "priceLabel", 92, 192, 200, 58, { size:42 });
+    campo(ctx, "price", 296, 182, 320, 74, { size:68, price:true, gold:true });
+    campo(ctx, "shipping", 592, 186, 160, 68, { size:20, align:"left", lineHeight:1.15 });
+    drawFlags(ctx, FLAGS5, 268, 60);
+    campo(ctx, "guarantee", 55, 340, 690, 28, { size:20 });
+    campo(ctx, "phone", 45, 374, 710, 70, { family:GOLD, weight:800, size:62, gold:true });
+    linha(ctx, 62, 456, 738);
+    desenharLogo(ctx, 48, 524, 204, function(){
+      globo(ctx, 80, 522, 29);
+      campo(ctx, "grupo", 116, 486, 132, 78, { family:SERIF, size:40, align:"left", italic:false, logo:true });
+    });
+    campo(ctx, "address", 272, 474, 300, 72, { size:20, align:"left", lineHeight:1.22 });
+    campo(ctx, "footerRight", 588, 474, 165, 72, { size:21, lineHeight:1.3 });
+  } else { /* K: rodapé endereço completo (Fratina) */
+    drawFlags(ctx, FLAGS6, 16, 54);
+    linha(ctx, 40, 82, 760);
+    campo(ctx, "product", 60, 90, 680, 64, { family:GOLD, weight:800, size:58, gold:true });
+    campo(ctx, "priceLabel", 92, 172, 200, 60, { size:44 });
+    campo(ctx, "price", 296, 162, 320, 76, { size:70, price:true, gold:true });
+    campo(ctx, "shipping", 592, 166, 160, 70, { size:20, align:"left", lineHeight:1.15 });
+    campo(ctx, "guarantee", 55, 252, 690, 28, { size:20, weight:400, italic:false });
+    linha(ctx, 40, 292, 760);
+    campo(ctx, "phone", 60, 300, 680, 74, { family:GOLD, weight:800, size:64, gold:true });
+    linha(ctx, 40, 386, 760);
+    campo(ctx, "escreva", 48, 396, 380, 42, { size:32, align:"left", gold:true });
+    campo(ctx, "site", 438, 396, 314, 42, { size:27, align:"right" });
+    campo(ctx, "address", 48, 446, 468, 70, { size:24, align:"left", weight:400, lineHeight:1.25 });
+    campo(ctx, "launch", 48, 526, 468, 40, { size:20, align:"left", weight:400 });
+    desenharLogo(ctx, 542, 508, 214, function(){
+      globo(ctx, 574, 508, 30);
+      campo(ctx, "grupo", 612, 470, 140, 80, { family:SERIF, size:42, align:"left", italic:false, logo:true });
+    });
   }
   ctx.restore();
   desenharFoto(ctx);
@@ -1011,7 +1247,7 @@ function openEditor(box){
   editor.style.fontSize = Math.max(15, box.size*sx) + "px";
   editor.style.lineHeight = (o.lineHeight || 1.12);
   editor.style.textAlign = o.align || "center";
-  editor.style.color = o.gold ? "#ffd94d" : (o.color || "#fff");
+  editor.style.color = o.editorColor || (o.gold ? "#ffd94d" : (o.color || "#fff"));
   editor.value = F[box.key];
   editor.rows = String(F[box.key]).split("\n").length;
   editor.style.display = "block";
@@ -1298,7 +1534,7 @@ function montarRoteiro(vozForcada){
     avisos.push("sem o preço, que está fora dos valores gravados");
   }
   clipe("despesas", 0.16);
-  if (skin().tipo === "C") clipe("mas-espere", 0.16);
+  if (skin().tipo === "C" || skin().tipo === "J") clipe("mas-espere", 0.16);
   clipe("garantia", 0.22);
   clipe("ligue-numero", 0.20);
   clipe("assinatura", 0);
@@ -1437,7 +1673,7 @@ function montarTrechosLeitura(){
     ? "Por apenas três suaves prestações de " + precoTexto + "!"
     : "Por apenas " + precoTexto + "!";
   fechamento += " Incluídas as despesas de envio!";
-  if (skin().tipo === "C"){
+  if (skin().tipo === "C" || skin().tipo === "J"){
     var brinde = limparTextoFalado(F.brinde);
     if (!brinde || slugificar(brinde) === "mas-espere-ligue-agora-e-ganhe-um-brinde")
       brinde = "E ligando agora, você ainda ganha um brinde especial!";
