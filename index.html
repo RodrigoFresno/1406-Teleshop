@@ -54,6 +54,8 @@
   [hidden] { display: none !important; }
   .row button { flex: 1; }
   .row button.fixo { flex: 0 1 auto; }
+  .row button.glitch { flex: 1 1 21%; min-width: 0; min-height: 46px;
+    font-size: 14px; padding: 8px 4px; line-height: 1.2; }
   #storyPreview { display: block; width: min(300px, 78vw); aspect-ratio: 9 / 16; margin: 4px auto 0;
     border-radius: 12px; background: #000; border: 1px solid #333344; }
 </style>
@@ -114,6 +116,21 @@ window.__carregarAudios=function(){
     <input id="vhsRange" type="range" min="0" max="100" value="55" aria-label="Intensidade do efeito VHS">
   </div>
   <div class="row">
+    <span class="lbl">Glitches de fita — pode ligar vários juntos</span>
+    <button class="glitch" type="button" data-glitch="tracking" aria-pressed="false">Tracking</button>
+    <button class="glitch" type="button" data-glitch="chuvisco" aria-pressed="false">Chuvisco</button>
+    <button class="glitch" type="button" data-glitch="rolando" aria-pressed="false">Imagem rolando</button>
+    <button class="glitch" type="button" data-glitch="cor" aria-pressed="false">Cor vazando</button>
+    <button class="glitch" type="button" data-glitch="mastigada" aria-pressed="false">Fita mastigada</button>
+    <button class="glitch" type="button" data-glitch="pausa" aria-pressed="false">Pausa tremendo</button>
+    <button class="glitch" type="button" data-glitch="play" aria-pressed="false">PLAY na tela</button>
+    <button class="glitch" id="somFitaBtn" type="button" aria-pressed="false">Som de fita velha</button>
+  </div>
+  <div class="row">
+    <span class="lbl">Intensidade do som de fita</span>
+    <input id="somFitaRange" type="range" min="0" max="100" value="60" aria-label="Intensidade do som de fita velha">
+  </div>
+  <div class="row">
     <button id="addrBtn" type="button">Sortear endereço</button>
     <button id="locBtn" type="button">Usar minha localização</button>
   </div>
@@ -162,6 +179,14 @@ var F = {
 var edited = {};           // campos que o Rodrigo já mexeu (não sobrescrever ao trocar de skin)
 var skinId = "stick";
 var vhsOn = false, vhsLevel = 0.55, editing = null;
+/* Glitches de fita da época, cada um ligável separado e combináveis
+   entre si e com o VHS geral (o slider de intensidade manda em todos).
+   Entram na prévia, no PNG HD e no vídeo story. */
+var glitch = { tracking:false, chuvisco:false, rolando:false, cor:false,
+               mastigada:false, pausa:false, play:false };
+/* Som de fita velha: distorce TUDO que toca (locutor, discagem,
+   clipes, story) — wow/flutter, chiado, agudos cortados, saturação */
+var somFitaOn = false, somFitaLevel = 0.6;
 var parcelasOn = false;
 var contadorOn = false, contadorFim = 0, contadorTexto = "10:00";
 var fotoImg = null, foto = { x:400, y:268, w:300 }, fotoRect = null, fotoUrl = null;
@@ -1099,59 +1124,270 @@ var sctx = screen.getContext("2d");
 var base = document.createElement("canvas"); base.width = 800; base.height = 600;
 var work = document.createElement("canvas"); work.width = 800; work.height = 600;
 
+function anyGlitch(){
+  for (var k in glitch) if (glitch[k]) return true;
+  return false;
+}
+function visualActive(){ return vhsOn || anyGlitch(); }
 function renderBase(){
   drawSkin(base.getContext("2d"));
-  if (!vhsOn || editing) drawPlain();
+  if (!visualActive() || editing) drawPlain();
 }
 function drawPlain(){ sctx.drawImage(base, 0, 0); }
 
-/* Aplica VHS de srcCanvas sobre ctx destino. Na prévia processa em meia
-   resolução (mais leve e mais cara de fita); no HD, resolução cheia. */
+/* Aplica o VHS geral (baseOn) + os glitches de fita ligados, de
+   srcCanvas sobre o ctx destino. Glitches combináveis:
+   - tracking: faixa de ruído subindo/descendo, imagem deslocada nela
+   - chuvisco: estática de TV fora do ar por cima de tudo
+   - rolando: rolamento vertical lento (vertical hold), com a barra
+     preta da emenda atravessando a tela
+   - cor: separação RGB e croma borrado vazando pros lados
+   - mastigada: rasgos horizontais aleatórios + tremida forte de vez
+     em quando, como fita que o videocassete mastigou
+   - pausa: jitter vertical rápido de pause, linhas e a faixa de
+     ruído do cabeçote embaixo
+   - play: overlay "▶ PLAY" + data/hora de filmadora anos 90
+   Na prévia os efeitos de pixel processam em meia resolução (mais
+   leve e mais cara de fita); no HD, resolução cheia. Glitch só de
+   geometria (rolando/pausa/mastigada) desenha direto no destino,
+   sem passar pelo pixel — leve igual. */
 var seed = 1234567;
 function rnd(){ seed = (seed*1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
-function applyVHS(src, ctx, level, t){
+function hashTempo(n){ var x = Math.sin(n*127.1)*43758.5453; return x - Math.floor(x); }
+function desenharPlay(ctx, DW, DH){
+  var k = DW/800, d = new Date();
+  var meses = ["JAN","FEV","MAR","ABR","MAI","JUN","JUL","AGO","SET","OUT","NOV","DEZ"];
+  function dois(v){ return (v < 10 ? "0" : "") + v; }
+  ctx.save();
+  ctx.globalAlpha = 0.94;
+  ctx.shadowColor = "rgba(0,0,0,.9)"; ctx.shadowOffsetX = 2*k; ctx.shadowOffsetY = 2*k;
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#ffffff";
+  ctx.textBaseline = "middle";
+  /* ▶ PLAY no canto de cima, SP no outro — OSD de videocassete */
+  var x = 36*k, y = 42*k, s = 15*k;
+  ctx.beginPath();
+  ctx.moveTo(x, y - s*0.72); ctx.lineTo(x, y + s*0.72); ctx.lineTo(x + s*1.15, y);
+  ctx.closePath(); ctx.fill();
+  ctx.font = "700 " + Math.round(31*k) + "px \"Courier New\", monospace";
+  ctx.textAlign = "left";
+  ctx.fillText("PLAY", x + s*1.55, y + 1*k);
+  ctx.textAlign = "right";
+  ctx.fillText("SP", DW - 36*k, y + 1*k);
+  /* Data e hora de filmadora embaixo, à esquerda */
+  ctx.textAlign = "left";
+  ctx.font = "700 " + Math.round(27*k) + "px \"Courier New\", monospace";
+  ctx.fillText(dois(d.getDate()) + " " + meses[d.getMonth()] + " " + d.getFullYear(),
+               36*k, DH - 66*k);
+  ctx.font = "700 " + Math.round(31*k) + "px \"Courier New\", monospace";
+  ctx.fillText(dois(d.getHours()) + ":" + dois(d.getMinutes()) + ":" + dois(d.getSeconds()),
+               36*k, DH - 32*k);
+  ctx.restore();
+}
+function applyVHS(src, ctx, level, t, baseOn){
+  if (baseOn == null) baseOn = vhsOn;
   var full = src.width > 900;
-  var W = full ? src.width : 400, H = full ? src.height : 300, k = W/800;
-  var wctx = work.getContext("2d");
-  if (work.width !== W || work.height !== H){ work.width = W; work.height = H; }
-  wctx.save();
-  wctx.filter = "blur(" + (0.7*k*level).toFixed(2) + "px) saturate(" + (1+0.45*level) + ")";
-  var strip = Math.max(2, Math.round(7*k));
-  for (var y=0; y<H; y+=strip){
-    var band = Math.sin(y*0.011/k + t*2.1) > 0.965 ? 1 : 0;
-    var off = (Math.sin(y*0.05/k + t*7) * 1.6 + (rnd()-0.5)*2.4) * level * k
-            + band * (rnd()-0.5) * 26 * level * k;
-    wctx.drawImage(src, 0, y*src.height/H, src.width, strip*src.height/H, off, y, W, strip);
+  var DW = full ? src.width : 800, DH = full ? src.height : 600, kD = DW/800;
+  var pixel = baseOn || glitch.cor || glitch.chuvisco || glitch.tracking;
+  var geom = baseOn || glitch.tracking || glitch.rolando ||
+             glitch.mastigada || glitch.pausa;
+  if (!pixel && !geom){
+    ctx.drawImage(src, 0, 0, DW, DH);
+    if (glitch.play) desenharPlay(ctx, DW, DH);
+    return;
   }
-  wctx.restore();
-  var img = wctx.getImageData(0, 0, W, H);
-  var d = img.data, srcD = new Uint8ClampedArray(d);
-  var shift = Math.max(1, Math.round(3.2 * level * k));
-  var noiseAmp = 26 * level;
-  var flicker = 1 + (rnd()-0.5) * 0.05 * level;
-  var scanPeriod = Math.max(2, Math.round(3*k));
-  for (var yy=0; yy<H; yy++){
-    var scan = (yy % scanPeriod === scanPeriod-1) ? 1 - 0.32*level : 1;
-    var rowOff = yy * W * 4, sf = scan * flicker;
-    for (var xx=0; xx<W; xx++){
-      var i = rowOff + xx*4;
-      var xl = xx-shift < 0 ? 0 : xx-shift, xr = xx+shift >= W ? W-1 : xx+shift;
-      var n = (rnd()-0.5) * noiseAmp;
-      d[i]   = srcD[rowOff + xl*4]     * sf + n;
-      d[i+1] = srcD[i+1]               * sf + n;
-      d[i+2] = srcD[rowOff + xr*4 + 2] * sf + n;
+  var W = pixel ? (full ? src.width : 400) : DW;
+  var H = pixel ? (full ? src.height : 300) : DH;
+  var k = W/800;
+  /* Glitch ligado tem que aparecer mesmo com o slider baixo */
+  var gLevel = 0.35 + 0.65 * Math.max(0, Math.min(1, level));
+  /* Parâmetros do quadro, um por glitch */
+  var trackCy = H * (0.5 + 0.46 * Math.sin(t*0.45));
+  var trackHalf = H * (0.07 + 0.06*gLevel);
+  var rollPx = glitch.rolando ? (t * 90 * k * (0.4 + gLevel)) % H : 0;
+  var pausaDy = glitch.pausa
+    ? (rnd()-0.5)*7*k*gLevel + Math.sin(t*43)*1.8*k : 0;
+  var burstAmp = 0, burstDx = 0, burstDy = 0;
+  if (glitch.mastigada){
+    var bucket = Math.floor(t*1.6), frac = t*1.6 - bucket;
+    if (hashTempo(bucket) < 0.42) burstAmp = Math.sin(frac*Math.PI);
+    burstDx = burstAmp * (Math.sin(t*55)*15*k*gLevel + (rnd()-0.5)*10*k);
+    burstDy = burstAmp * (rnd()-0.5)*9*k;
+  }
+  var tears = [];
+  if (glitch.mastigada){
+    var nTears = 2 + Math.floor(rnd()*3) + (burstAmp > 0.3 ? 3 : 0);
+    for (var ti = 0; ti < nTears; ti++)
+      tears.push({ y: rnd()*H, h: (3 + rnd()*15)*k,
+                   dx: (rnd()-0.5)*2*(28 + 75*gLevel)*k*(0.35 + burstAmp) });
+  }
+  var dyTotal = rollPx + pausaDy + burstDy;
+  var wrap = glitch.rolando || glitch.pausa || glitch.mastigada;
+
+  var alvo = pixel ? work.getContext("2d") : ctx;
+  if (pixel && (work.width !== W || work.height !== H)){
+    work.width = W; work.height = H;
+  }
+  alvo.save();
+  alvo.fillStyle = "#000"; alvo.fillRect(0, 0, W, H);
+  if (pixel && baseOn)
+    alvo.filter = "blur(" + (0.7*k*level).toFixed(2) + "px) saturate(" + (1+0.45*level) + ")";
+  var strip = Math.max(2, Math.round(7*k));
+  function faixa(srcY, dx, y){
+    /* Uma faixa da imagem, com volta (wrap) quando cruza a emenda */
+    if (wrap){
+      srcY = ((srcY % H) + H) % H;
+      if (srcY + strip > H){
+        var h1 = H - srcY;
+        alvo.drawImage(src, 0, srcY*src.height/H, src.width, h1*src.height/H,
+                       dx, y, W, h1);
+        alvo.drawImage(src, 0, 0, src.width, (strip-h1)*src.height/H,
+                       dx, y+h1, W, strip-h1);
+        return;
+      }
+    }
+    alvo.drawImage(src, 0, srcY*src.height/H, src.width, strip*src.height/H,
+                   dx, y, W, strip);
+  }
+  for (var y = -strip*2; y < H + strip; y += strip){
+    var yc = y + strip/2, dx = burstDx;
+    if (baseOn){
+      var band = Math.sin(yc*0.011/k + t*2.1) > 0.965 ? 1 : 0;
+      dx += (Math.sin(yc*0.05/k + t*7) * 1.6 + (rnd()-0.5)*2.4) * level * k
+          + band * (rnd()-0.5) * 26 * level * k;
+    }
+    if (glitch.tracking){
+      var dTrack = Math.abs(yc - trackCy) / trackHalf;
+      if (dTrack < 1){
+        var fTrack = (1 - dTrack) * (1 - dTrack);
+        dx += fTrack * 17*k*gLevel * (0.6 + 0.4*Math.sin(t*9 + yc*0.05))
+            + (rnd()-0.5) * 7*k*gLevel * (1 - dTrack);
+      }
+    }
+    if (glitch.pausa && yc > H - 18*k) /* faixa do cabeçote embaixo */
+      dx += (rnd()-0.5) * 24*k*gLevel;
+    for (var tj = 0; tj < tears.length; tj++)
+      if (yc >= tears[tj].y && yc < tears[tj].y + tears[tj].h) dx += tears[tj].dx;
+    faixa(y - dyTotal, dx, y);
+  }
+  alvo.restore();
+
+  if (pixel){
+    var wctx = alvo;
+    var img = wctx.getImageData(0, 0, W, H);
+    var d = img.data, srcD = new Uint8ClampedArray(d);
+    var shift = (baseOn ? Math.max(1, Math.round(3.2*level*k)) : 0)
+              + (glitch.cor ? Math.round((2.5 + 8*gLevel)*k) : 0);
+    var corSat = glitch.cor ? 1 + 0.4*gLevel : 1;
+    var flicker = baseOn ? 1 + (rnd()-0.5) * 0.05 * level : 1;
+    var scanPeriod = Math.max(2, Math.round(3*k));
+    var seamY = rollPx;
+    for (var yy = 0; yy < H; yy++){
+      var scan = (baseOn && yy % scanPeriod === scanPeriod-1) ? 1 - 0.32*level : 1;
+      var noiseAmp = baseOn ? 26*level : 0;
+      var desat = 0, bright = scan * flicker, sparkle = 0;
+      if (glitch.chuvisco){
+        noiseAmp += 95*gLevel;
+        desat += 0.45*gLevel;
+        sparkle = 0.05*gLevel;
+      }
+      if (glitch.tracking){
+        var dT = Math.abs(yy - trackCy) / trackHalf;
+        if (dT < 1){
+          var fT = 1 - dT;
+          noiseAmp += 135*gLevel*fT;
+          desat += 0.7*fT;
+          bright *= 1 + 0.3*fT*(rnd()-0.5);
+        }
+      }
+      if (glitch.rolando && Math.abs(yy - seamY) < 9*k){
+        noiseAmp += 120*gLevel;
+        desat += 0.8;
+      }
+      var rowOff = yy * W * 4;
+      var mistura = corSat * (1 - Math.min(1, desat));
+      for (var xx = 0; xx < W; xx++){
+        var i = rowOff + xx*4;
+        var xl = xx-shift < 0 ? 0 : xx-shift, xr = xx+shift >= W ? W-1 : xx+shift;
+        var r = srcD[rowOff + xl*4], g = srcD[i+1], b = srcD[rowOff + xr*4 + 2];
+        if (glitch.cor){ /* croma borrado: cor espalhada pros lados */
+          var xl2 = xx-shift*2 < 0 ? 0 : xx-shift*2;
+          var xr2 = xx+shift*2 >= W ? W-1 : xx+shift*2;
+          r = r*0.55 + srcD[rowOff + xl2*4]*0.45;
+          b = b*0.55 + srcD[rowOff + xr2*4 + 2]*0.45;
+          var xe = xx > 0 ? i-4 : i, xd = xx < W-1 ? i+4 : i;
+          g = g*0.7 + (srcD[xe+1] + srcD[xd+1]) * 0.15;
+        }
+        if (mistura !== 1){
+          var gray = (r + g + b) / 3;
+          r = gray + (r-gray)*mistura;
+          g = gray + (g-gray)*mistura;
+          b = gray + (b-gray)*mistura;
+        }
+        var n = (rnd()-0.5) * noiseAmp;
+        d[i]   = r * bright + n;
+        d[i+1] = g * bright + n;
+        d[i+2] = b * bright + n;
+        if (sparkle && rnd() < sparkle){
+          var v = rnd() < 0.5 ? 0 : 255;
+          d[i] = d[i+1] = d[i+2] = v;
+        }
+      }
+    }
+    if (full){ ctx.putImageData(img, 0, 0); }
+    else {
+      wctx.putImageData(img, 0, 0);
+      ctx.save(); ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(work, 0, 0, DW, DH); ctx.restore();
+    }
+    if (baseOn){
+      var vg = ctx.createRadialGradient(DW/2, DH/2, DH*0.42, DW/2, DH/2, DH*0.95);
+      vg.addColorStop(0, "rgba(0,0,0,0)");
+      vg.addColorStop(1, "rgba(0,0,0," + (0.30*level) + ")");
+      ctx.fillStyle = vg; ctx.fillRect(0, 0, DW, DH);
     }
   }
-  if (full){ ctx.putImageData(img, 0, 0); }
-  else {
-    wctx.putImageData(img, 0, 0);
-    ctx.save(); ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(work, 0, 0, 800, 600); ctx.restore();
+
+  /* Linhas e barras por cima, já nas coordenadas do destino */
+  var esc = DH / H;
+  ctx.save();
+  if (glitch.rolando){ /* barra preta da emenda do rolamento */
+    var sy2 = rollPx * esc;
+    ctx.fillStyle = "rgba(0,0,0,.88)";
+    ctx.fillRect(0, sy2 - 8*kD, DW, 16*kD);
+    ctx.fillStyle = "rgba(255,255,255,.45)";
+    ctx.fillRect(0, sy2 - 8*kD, DW, 2*kD);
+    for (var nb = 0; nb < 36; nb++){
+      ctx.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,.5)" : "rgba(120,120,140,.5)";
+      ctx.fillRect(rnd()*DW, sy2 - 7*kD + rnd()*14*kD, (2 + rnd()*22)*kD, 1.6*kD);
+    }
   }
-  var DW = full ? W : 800, DH = full ? H : 600;
-  var vg = ctx.createRadialGradient(DW/2, DH/2, DH*0.42, DW/2, DH/2, DH*0.95);
-  vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0," + (0.30*level) + ")");
-  ctx.fillStyle = vg; ctx.fillRect(0, 0, DW, DH);
+  if (glitch.pausa){ /* linhas do pause + ruído do cabeçote */
+    for (var lp = 0; lp < 7; lp++){
+      ctx.fillStyle = rnd() < 0.55
+        ? "rgba(255,255,255," + (0.05 + rnd()*0.13) + ")"
+        : "rgba(0,0,0," + (0.10 + rnd()*0.20) + ")";
+      ctx.fillRect(0, rnd()*DH, DW, (1 + rnd()*2.5)*kD);
+    }
+    ctx.fillStyle = "rgba(0,0,0,.30)";
+    ctx.fillRect(0, DH - 16*kD, DW, 16*kD);
+    for (var nc = 0; nc < 30; nc++){
+      ctx.fillStyle = rnd() < 0.5 ? "rgba(255,255,255,.55)" : "rgba(0,0,0,.55)";
+      ctx.fillRect(rnd()*DW, DH - 15*kD + rnd()*14*kD, (2 + rnd()*26)*kD, 1.8*kD);
+    }
+  }
+  if (glitch.mastigada){ /* dropouts: linhas mortas da fita */
+    for (var ld = 0; ld < 3; ld++){
+      ctx.fillStyle = "rgba(0,0,0," + (0.25 + rnd()*0.3) + ")";
+      ctx.fillRect(0, rnd()*DH, DW, (2 + rnd()*4)*kD);
+    }
+    if (burstAmp > 0.25){
+      ctx.fillStyle = "rgba(255,255,255," + (0.06*burstAmp) + ")";
+      ctx.fillRect(0, 0, DW, DH);
+    }
+  }
+  ctx.restore();
+  if (glitch.play) desenharPlay(ctx, DW, DH);
 }
 
 /* Animações (VHS, raios da foto) só rodam quando ativas E visíveis:
@@ -1163,7 +1399,7 @@ function animacoesPermitidas(){
   return !document.hidden && !editing && !gravando;
 }
 function atualizarAnimacoes(){
-  if (vhsOn && animacoesPermitidas()) startVHS(); else stopVHS();
+  if (visualActive() && animacoesPermitidas()) startVHS(); else stopVHS();
   if (fotoImg && animacoesPermitidas() && !arrastando) startRaios();
   else stopRaios();
 }
@@ -1174,14 +1410,14 @@ document.addEventListener("visibilitychange", function(){
 var rafId = null, lastFrame = 0;
 function vhsLoop(ts){
   rafId = null;
-  if (!vhsOn || !animacoesPermitidas()) return; /* loop morre aqui */
+  if (!visualActive() || !animacoesPermitidas()) return; /* loop morre aqui */
   rafId = requestAnimationFrame(vhsLoop);
   if (ts - lastFrame < 42) return; /* ~24fps, clima de fita */
   lastFrame = ts;
-  applyVHS(base, sctx, vhsLevel, ts/1000);
+  applyVHS(base, sctx, vhsLevel, ts/1000, vhsOn);
 }
 function startVHS(){
-  if (!rafId && vhsOn && animacoesPermitidas())
+  if (!rafId && visualActive() && animacoesPermitidas())
     rafId = requestAnimationFrame(vhsLoop);
 }
 function stopVHS(){
@@ -1295,13 +1531,54 @@ var vhsBtn = document.getElementById("vhsBtn");
 vhsBtn.addEventListener("click", function(){
   vhsOn = !vhsOn;
   vhsBtn.textContent = "VHS: " + (vhsOn ? "ligado" : "desligado");
-  vhsBtn.className = vhsOn ? "on" : "";
+  vhsBtn.className = vhsOn ? "on fixo" : "fixo";
   atualizarAnimacoes();
-  if (!vhsOn) drawPlain();
+  if (!visualActive()) drawPlain();
+  else if (!editing) applyVHS(base, sctx, vhsLevel, performance.now()/1000, vhsOn);
 });
 document.getElementById("vhsRange").addEventListener("input", function(ev){
   vhsLevel = ev.target.value / 100;
-  if (vhsOn && !editing) applyVHS(base, sctx, vhsLevel, performance.now()/1000);
+  if (visualActive() && !editing)
+    applyVHS(base, sctx, vhsLevel, performance.now()/1000, vhsOn);
+});
+/* Botõezinhos de glitch: cada um liga/desliga sozinho e combina
+   com os outros e com o VHS geral */
+var NOMES_GLITCH = { tracking:"Tracking", chuvisco:"Chuvisco",
+  rolando:"Imagem rolando", cor:"Cor vazando", mastigada:"Fita mastigada",
+  pausa:"Pausa tremendo", play:"PLAY na tela" };
+Array.prototype.forEach.call(document.querySelectorAll("[data-glitch]"), function(btn){
+  btn.addEventListener("click", function(){
+    commitEditor();
+    var chave = btn.getAttribute("data-glitch");
+    glitch[chave] = !glitch[chave];
+    btn.className = "glitch" + (glitch[chave] ? " on" : "");
+    btn.setAttribute("aria-pressed", glitch[chave] ? "true" : "false");
+    btn.textContent = (glitch[chave] ? "✓ " : "") + NOMES_GLITCH[chave];
+    atualizarAnimacoes();
+    if (!visualActive()) drawPlain();
+    else applyVHS(base, sctx, vhsLevel, performance.now()/1000, vhsOn);
+    status(NOMES_GLITCH[chave] + (glitch[chave]
+      ? " ligado. Pode combinar com os outros glitches."
+      : " desligado."));
+  });
+});
+/* Som de fita velha: liga a distorção em tudo que toca. O chiado
+   entra na hora, pra já ouvir a fita mesmo sem locutor falando */
+var somFitaBtn = document.getElementById("somFitaBtn");
+somFitaBtn.addEventListener("click", function(){
+  somFitaOn = !somFitaOn;
+  somFitaBtn.className = "glitch" + (somFitaOn ? " on" : "");
+  somFitaBtn.setAttribute("aria-pressed", somFitaOn ? "true" : "false");
+  somFitaBtn.textContent = (somFitaOn ? "✓ " : "") + "Som de fita velha";
+  if (somFitaOn) audioCtx(); /* destrava o som neste toque */
+  atualizarFita();
+  status(somFitaOn
+    ? "Som de fita velha ligado: chiado, pitch balançando e agudos cortados em tudo que tocar."
+    : "Som de fita velha desligado. Som limpo de volta.");
+});
+document.getElementById("somFitaRange").addEventListener("input", function(ev){
+  somFitaLevel = ev.target.value / 100;
+  atualizarFita();
 });
 document.getElementById("addrBtn").addEventListener("click", function(){
   commitEditor(); sortearEndereco(); status("Endereço sorteado. Toque nele pra editar.");
@@ -1348,9 +1625,9 @@ document.getElementById("saveBtn").addEventListener("click", function(){
   var bctx = big.getContext("2d");
   bctx.save(); bctx.scale(W/800, H/600); drawSkin(bctx); bctx.restore();
   var out = big;
-  if (vhsOn){
+  if (visualActive()){
     out = document.createElement("canvas"); out.width = W; out.height = H;
-    applyVHS(big, out.getContext("2d"), vhsLevel, Math.random()*10);
+    applyVHS(big, out.getContext("2d"), vhsLevel, Math.random()*10, vhsOn);
     renderBase(); /* applyVHS mexeu nos hitboxes via drawSkin? não: restaura */
   }
   out.toBlob(function(blob){
@@ -1374,11 +1651,21 @@ document.getElementById("saveBtn").addEventListener("click", function(){
 
 /* ============ Som: discagem DTMF e toque ============ */
 var AC = null, sonsAtivos = [];
+/* Tudo que toca passa pelo busMestre: ele sai limpo (busSeco) ou
+   pela cadeia de fita velha (busMolhado), com crossfade ao ligar/
+   desligar o "Som de fita velha" — vale até no meio da fala */
+var busMestre = null, busSeco = null, busMolhado = null;
 function audioCtx(){
   if (!AC){
     var Ctor = window.AudioContext || window.webkitAudioContext;
     if (!Ctor) return null;
     AC = new Ctor();
+    busMestre = AC.createGain();
+    busSeco = AC.createGain(); busSeco.gain.value = 1;
+    busMolhado = AC.createGain(); busMolhado.gain.value = 0;
+    busMestre.connect(busSeco); busSeco.connect(AC.destination);
+    busMolhado.connect(AC.destination);
+    if (somFitaOn) atualizarFita();
   }
   if (AC.state === "suspended") AC.resume();
   return AC;
@@ -1408,6 +1695,120 @@ function discar1406(destinos, t0){
 function pararSons(){
   sonsAtivos.forEach(function(o){ try { o.stop(); } catch(e){} });
   sonsAtivos = [];
+}
+
+/* ============ Som de fita velha ============
+   Cadeia de distorção de videocassete: saturação leve (waveshaper),
+   agudos cortados (lowpass), wow/flutter — o pitch balançando com
+   um atraso modulado por LFO lento (wow) + rápido (flutter) e um
+   tremolo junto — e o chiado de fita por cima. A intensidade
+   (somFitaLevel) manda em tudo. A cadeia do bus é uma só, ligada
+   na primeira vez que o botão acende; o story monta a dele própria
+   pra distorção entrar também na gravação. */
+function curvaSaturacao(qtd){
+  var n = 1024, curva = new Float32Array(n);
+  var kk = 1 + qtd*4, norm = Math.tanh(kk);
+  for (var i = 0; i < n; i++){
+    var x = i/(n-1)*2 - 1;
+    curva[i] = Math.tanh(kk*x) / norm;
+  }
+  return curva;
+}
+function criarChiadoFita(ac, destino){
+  var buf = ac.createBuffer(1, ac.sampleRate*2, ac.sampleRate);
+  var dados = buf.getChannelData(0), ultimo = 0;
+  for (var i = 0; i < dados.length; i++){
+    /* ruído meio rosado: chiado de fita, não estática de TV */
+    var branco = Math.random()*2 - 1;
+    ultimo = ultimo*0.72 + branco*0.28;
+    dados[i] = ultimo*1.9;
+  }
+  var fonte = ac.createBufferSource();
+  fonte.buffer = buf; fonte.loop = true;
+  var filtro = ac.createBiquadFilter();
+  filtro.type = "highpass"; filtro.frequency.value = 2600;
+  var ganho = ac.createGain();
+  ganho.gain.value = 0.002 + 0.011*somFitaLevel;
+  fonte.connect(filtro); filtro.connect(ganho); ganho.connect(destino);
+  fonte.start();
+  return { ganho: ganho,
+           parar: function(){ try { fonte.stop(); } catch(e){} } };
+}
+function criarCadeiaFita(ac, saidas, comChiado){
+  var entrada = ac.createGain();
+  var saturador = ac.createWaveShaper();
+  saturador.curve = curvaSaturacao(somFitaLevel);
+  saturador.oversample = "2x";
+  var cortaGraves = ac.createBiquadFilter();
+  cortaGraves.type = "highpass"; cortaGraves.frequency.value = 75;
+  var cortaAgudos = ac.createBiquadFilter();
+  cortaAgudos.type = "lowpass";
+  cortaAgudos.frequency.value = 7000 - 4300*somFitaLevel;
+  cortaAgudos.Q.value = 0.4;
+  /* Wow/flutter: atraso curtinho com o tempo balançando — é isso
+     que faz o pitch subir e descer igual fita frouxa */
+  var atraso = ac.createDelay(0.05);
+  atraso.delayTime.value = 0.014;
+  var tremolo = ac.createGain(); tremolo.gain.value = 1;
+  var saida = ac.createGain();
+  entrada.connect(saturador);
+  saturador.connect(cortaGraves);
+  cortaGraves.connect(cortaAgudos);
+  cortaAgudos.connect(atraso);
+  atraso.connect(tremolo);
+  tremolo.connect(saida);
+  saidas.forEach(function(s){ saida.connect(s); });
+  function lfo(freq, profundidade, destino){
+    var osc = ac.createOscillator(); osc.frequency.value = freq;
+    var ganho = ac.createGain(); ganho.gain.value = profundidade;
+    osc.connect(ganho); ganho.connect(destino); osc.start();
+    return { osc: osc, ganho: ganho };
+  }
+  var wow = lfo(0.55, 0.0038*somFitaLevel, atraso.delayTime);
+  var flutter = lfo(5.7, 0.0012*somFitaLevel, atraso.delayTime);
+  var trem = lfo(0.55, 0.07*somFitaLevel, tremolo.gain);
+  var chiado = comChiado ? criarChiadoFita(ac, saida) : null;
+  return {
+    entrada: entrada, saturador: saturador, cortaAgudos: cortaAgudos,
+    wow: wow, flutter: flutter, trem: trem,
+    parar: function(){
+      [wow, flutter, trem].forEach(function(l){
+        try { l.osc.stop(); } catch(e){}
+      });
+      if (chiado) chiado.parar();
+    }
+  };
+}
+var fitaCadeia = null, fitaChiado = null;
+function atualizarFita(){
+  if (!AC || !busMestre) return;
+  var t = AC.currentTime;
+  if (somFitaOn && !fitaCadeia){
+    fitaCadeia = criarCadeiaFita(AC, [busMolhado], false);
+    busMestre.connect(fitaCadeia.entrada);
+  }
+  if (fitaCadeia){
+    fitaCadeia.saturador.curve = curvaSaturacao(somFitaLevel);
+    fitaCadeia.cortaAgudos.frequency.setTargetAtTime(
+      7000 - 4300*somFitaLevel, t, 0.05);
+    fitaCadeia.wow.ganho.gain.setTargetAtTime(0.0038*somFitaLevel, t, 0.05);
+    fitaCadeia.flutter.ganho.gain.setTargetAtTime(0.0012*somFitaLevel, t, 0.05);
+    fitaCadeia.trem.ganho.gain.setTargetAtTime(0.07*somFitaLevel, t, 0.05);
+  }
+  busSeco.gain.setTargetAtTime(somFitaOn ? 0 : 1, t, 0.04);
+  busMolhado.gain.setTargetAtTime(somFitaOn ? 1 : 0, t, 0.04);
+  if (somFitaOn && !fitaChiado)
+    fitaChiado = criarChiadoFita(AC, AC.destination);
+  if (fitaChiado){
+    if (somFitaOn){
+      fitaChiado.ganho.gain.setTargetAtTime(
+        0.002 + 0.011*somFitaLevel, t, 0.08);
+    } else {
+      var chiado = fitaChiado; fitaChiado = null;
+      chiado.ganho.gain.setTargetAtTime(0, t, 0.05);
+      setTimeout(function(){ chiado.parar(); }, 350);
+    }
+  }
 }
 
 /* ============ Locutor (nada de voz do aparelho) ============
@@ -2302,7 +2703,7 @@ function tocarLeitura(audio, info, token){
     var mestre = ac.createGain(); mestre.gain.value = 0.95;
     passaAlta.connect(graves);
     graves.connect(presenca); presenca.connect(compressor);
-    compressor.connect(mestre); mestre.connect(ac.destination);
+    compressor.connect(mestre); mestre.connect(busMestre);
     var eco = ac.createDelay(0.5); eco.delayTime.value = 0.085;
     var ecoFiltro = ac.createBiquadFilter();
     ecoFiltro.type = "lowpass"; ecoFiltro.frequency.value = 3200;
@@ -2462,6 +2863,12 @@ function tocarComElementos(itens, token){
     if (i >= itens.length){ encerrarLocutor(token, "Fim do anúncio. Ligue já!"); return; }
     var el = new Audio(itens[i].url);
     locutorAudioEl = el;
+    /* Mesmo na reserva, se o WebAudio está de pé o clipe passa pelo
+       bus — e pelo som de fita velha, se estiver ligado */
+    if (AC && AC.state === "running" && busMestre){
+      try { AC.createMediaElementSource(el).connect(busMestre); }
+      catch(e){}
+    }
     var avancou = false;
     function avancar(){
       if (avancou) return; avancou = true;
@@ -2493,7 +2900,7 @@ function tocarRoteiro(roteiro, token){
       fonte.buffer = p.buf;
       var g = ac.createGain();
       g.gain.value = info.ganho;
-      fonte.connect(g); g.connect(ac.destination);
+      fonte.connect(g); g.connect(busMestre);
       fonte.start(t, info.offset, info.duracao);
       locutorFontes.push(fonte);
       total = (t - ac.currentTime) + info.duracao;
@@ -2517,8 +2924,8 @@ callBtn.addEventListener("click", function(){
   function discar(){
     var ac = audioCtx(), espera = 350;
     if (ac){
-      var fimDiscagem = discar1406([ac.destination], ac.currentTime + 0.05);
-      tom([425], fimDiscagem + 0.25, 0.9, [ac.destination], 0.07); /* toque de chamada */
+      var fimDiscagem = discar1406([busMestre], ac.currentTime + 0.05);
+      tom([425], fimDiscagem + 0.25, 0.9, [busMestre], 0.07); /* toque de chamada */
       espera = (fimDiscagem + 1.35 - ac.currentTime) * 1000;
     }
     return espera;
@@ -2752,7 +3159,7 @@ function tickContador(){
     contadorBtn.className = "";
     status("Acabou o tempo! Mas ligue já assim mesmo.");
     var ac = AC;
-    if (ac) tom([880], ac.currentTime + 0.02, 0.35, [ac.destination], 0.08);
+    if (ac) tom([880], ac.currentTime + 0.02, 0.35, [busMestre], 0.08);
     renderBase();
     return;
   }
@@ -2852,6 +3259,7 @@ function iniciarGravacao(semAudio){
   if (semAudio) mime = "";
   var stream = vc.captureStream(30);
   var ac = semAudio ? null : audioCtx(), destinoAudio = null, chiado = null;
+  var cadeiaStory = null, cadeiaBips = null;
   if (ac && ac.createMediaStreamDestination){
     destinoAudio = ac.createMediaStreamDestination();
     destinoAudio.stream.getAudioTracks().forEach(function(t){ stream.addTrack(t); });
@@ -2876,6 +3284,8 @@ function iniciarGravacao(semAudio){
     gravando = false;
     atualizarAnimacoes();
     if (chiado){ try { chiado.stop(); } catch(e){} }
+    if (cadeiaStory) cadeiaStory.parar();
+    if (cadeiaBips) cadeiaBips.parar();
     vc.remove();
     renderBase();
     var tipo = (gravador.mimeType || mime || "video/webm").split(";")[0];
@@ -2908,9 +3318,23 @@ function iniciarGravacao(semAudio){
       status("Vídeo story baixado (" + ext.toUpperCase() + "). Ele ficou aqui embaixo também.");
     }
   };
-  /* Trilha: chiado de fita + discagem + toque + bips do piscando */
+  /* Trilha: chiado de fita + discagem + toque + bips do piscando.
+     Com o som de fita velha ligado, a trilha passa pela cadeia de
+     distorção antes de gravar (e de tocar no alto-falante) */
   if (ac && destinoAudio){
     var t0 = ac.currentTime + 0.05;
+    var entradaStory, entradaBips;
+    if (somFitaOn){
+      cadeiaStory = criarCadeiaFita(ac, [destinoAudio, ac.destination], true);
+      cadeiaBips = criarCadeiaFita(ac, [destinoAudio], false);
+      entradaStory = cadeiaStory.entrada;
+      entradaBips = cadeiaBips.entrada;
+    } else {
+      entradaStory = ac.createGain();
+      entradaStory.connect(destinoAudio);
+      entradaStory.connect(busMestre);
+      entradaBips = destinoAudio;
+    }
     var buf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
     var dados = buf.getChannelData(0);
     for (var n = 0; n < dados.length; n++) dados[n] = Math.random()*2 - 1;
@@ -2919,18 +3343,22 @@ function iniciarGravacao(semAudio){
     filtro.frequency.value = 2800; filtro.Q.value = 0.5;
     var ganhoChiado = ac.createGain(); ganhoChiado.gain.value = 0.012;
     chiado.connect(filtro); filtro.connect(ganhoChiado);
-    ganhoChiado.connect(destinoAudio); ganhoChiado.connect(ac.destination);
+    ganhoChiado.connect(entradaStory);
     chiado.start(t0);
-    var fimD = discar1406([destinoAudio, ac.destination], t0 + 0.3);
-    tom([425], fimD + 0.2, 0.8, [destinoAudio, ac.destination], 0.05);
+    var fimD = discar1406([entradaStory], t0 + 0.3);
+    tom([425], fimD + 0.2, 0.8, [entradaStory], 0.05);
     for (var b = 0; b < 6; b++)
-      tom([880], t0 + 0.45 + b*0.9, 0.07, [destinoAudio], 0.035);
+      tom([880], t0 + 0.45 + b*0.9, 0.07, [entradaBips], 0.035);
   }
   var quadro = document.createElement("canvas");
   quadro.width = 800; quadro.height = 600;
   var qctx = quadro.getContext("2d");
   var vctx = vc.getContext("2d");
-  var nivel = vhsOn ? vhsLevel : 0.18;
+  /* Sem nada ligado o story mantém o glitchzinho leve de sempre;
+     com VHS ou glitch ligado, vale o que está na tela (slider e
+     botõezinhos), igual à prévia e ao PNG */
+  var nivel = visualActive() ? vhsLevel : 0.18;
+  var baseStory = vhsOn || !anyGlitch();
   var inicio = performance.now(), duracao = 5000, ultimoGlitch = -99;
   gravador.start(250);
   (function animarStory(agora){
@@ -2943,7 +3371,7 @@ function iniciarGravacao(semAudio){
     if (t - ultimoGlitch > 66){
       ultimoGlitch = t;
       drawSkin(base.getContext("2d"));
-      applyVHS(base, qctx, nivel, agora/1000);
+      applyVHS(base, qctx, nivel, agora/1000, baseStory);
     }
     var g = vctx.createLinearGradient(0, 0, 0, 1920);
     g.addColorStop(0, "#00002e"); g.addColorStop(0.5, "#00006e"); g.addColorStop(1, "#000000");
